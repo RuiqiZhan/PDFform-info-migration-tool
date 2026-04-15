@@ -1,0 +1,2 @@
+# Day-one dependency placeholders.
+# Add PDF processing libraries here as the project grows.
