@@ -101,6 +101,40 @@ The initial release is considered complete when milestones `M1` through `M7` are
 - Static PDFs are not supported
 - UI (Tkinter) is not included in the current version
 
+## Current Extraction Note
+
+### Day 2 - Source Data Location
+
+**Goal**  
+Confirm where the useful filled values are actually stored inside `data/source.pdf`.
+
+**What I tested**
+
+- I checked the XFA packet layer, especially the `datasets` packet
+- I checked the PDF widget annotation layer for stored `/V` values
+- I compared both layers against the visible personal information in the form
+
+**What I found**
+
+- The XFA `datasets` packet exposed the field structure and section layout
+- The personal values I needed were not stored in the XFA `datasets` packet for this sample
+- The filled personal values were stored in widget annotation `/V` entries instead
+
+**Examples found in widget values**
+
+- `BCSurname[0] = CHEN`
+- `BCGivenName[0] = ALEX`
+- `DOB[0] = 1990-01-02`
+- `POB[0] = Shanghai`
+- `centimeters[0] = 175`
+- `eyeColour[0] = Brown`
+
+**Current code status**
+
+- `extract_xfa_fields(...)` in `src/extractor.py` has been commented out for now
+- `extract_xfa_packets(...)` is still kept for packet inspection such as `--show-packets`
+- The active CLI extraction path currently relies on widget-value extraction
+
 ## Roadmap
 
 Priority labels used in this roadmap:
