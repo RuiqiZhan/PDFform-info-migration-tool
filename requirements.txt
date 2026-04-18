@@ -1,2 +1,4 @@
-# Day-one dependency placeholders.
-# Add PDF processing libraries here as the project grows.
+# Runtime dependencies for the CLI and Tkinter preview UI
+pypdf==6.10.2
+cryptography==46.0.7
+PyMuPDF==1.26.5

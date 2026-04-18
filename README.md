@@ -99,7 +99,7 @@ The initial release is considered complete when milestones `M1` through `M7` are
 
 - XFA support depends on accessible embedded XML
 - Static PDFs are not supported
-- UI (Tkinter) is not included in the current version
+- The current Tkinter UI is a preview-oriented desktop MVP rather than a full production workflow
 
 ## Current Extraction Note
 
@@ -108,16 +108,16 @@ The initial release is considered complete when milestones `M1` through `M7` are
 **Goal**  
 Confirm where the useful filled values are actually stored inside `data/source.pdf`.
 
-**What I tested**
+**What was tested**
 
-- I checked the XFA packet layer, especially the `datasets` packet
-- I checked the PDF widget annotation layer for stored `/V` values
-- I compared both layers against the visible personal information in the form
+- The XFA packet layer was checked, especially the `datasets` packet
+- The PDF widget annotation layer was checked for stored `/V` values
+- Both layers were compared against the visible personal information in the form
 
-**What I found**
+**What was found**
 
 - The XFA `datasets` packet exposed the field structure and section layout
-- The personal values I needed were not stored in the XFA `datasets` packet for this sample
+- The personal values needed for this sample were not stored in the XFA `datasets` packet
 - The filled personal values were stored in widget annotation `/V` entries instead
 
 **Examples found in widget values**
@@ -134,6 +134,74 @@ Confirm where the useful filled values are actually stored inside `data/source.p
 - `extract_xfa_fields(...)` in `src/extractor.py` has been commented out for now
 - `extract_xfa_packets(...)` is still kept for packet inspection such as `--show-packets`
 - The active CLI extraction path currently relies on widget-value extraction
+- The active write path now supports section-aware matching and safe output generation
+
+## Day 3 - Target Write Position Test
+
+**Goal**  
+Confirm that `data/target.pdf` can be written to and that a chosen field is targeted at the correct page and rectangle.
+
+**What this adds**
+
+- Target field inventory with page number, field type, and widget rectangle
+- Single-field write test that saves a new PDF copy
+- Read-back verification of the written widget `/V` value
+
+**Useful commands**
+
+```bash
+python main.py data/source.pdf data/target.pdf --list-target-fields --target-filter BCSurname
+python main.py data/source.pdf data/target.pdf --test-write-field BCSurname[0] --test-write-value DAY3_TEST
+python main.py data/source.pdf data/target.pdf --check-source-target-match
+python main.py data/source.pdf data/target.pdf --page-coverage-report
+python main.py data/source.pdf data/target.pdf --fill-matched-source-values
+```
+
+<!--
+Legacy command kept for reference only:
+python main.py data/source.pdf data/target.pdf --test-write-source-matches
+-->
+
+**Expected result**
+
+- The field listing should show `BCSurname[0]` on page `2`
+- The write test should create `data/test_write.pdf`
+- The CLI should echo the matched widget rectangle and read back the stored value from the output PDF
+- The page coverage report should group the matched fields by target page and show each widget rectangle
+- The proof-of-concept value fill should copy real matched values from `data/source.pdf` into `data/test_write.pdf`
+- The safe value fill should only auto-fill unambiguous target fields and report duplicated target field names as skipped
+
+## Tkinter Preview MVP
+
+The project now includes a simple split-pane Tkinter preview UI for desktop use.
+
+What it does:
+
+- shows the source PDF on the left and the generated output PDF on the right
+- renders PDF pages to images with `PyMuPDF`
+- shows only relevant pages:
+  - source pages that contain extracted user-filled values
+  - output pages that contain written destination fields
+- lists field details for the currently selected page under each preview
+
+Run it with:
+
+```bash
+python ui.py
+```
+
+Current default behavior:
+
+- starts with `data/source.pdf` and `data/target.pdf`
+- writes the preview output to `data/test_write.pdf`
+- loads relevant source pages `2` and `8`
+- loads relevant output pages `2` and `8`
+
+<!--
+Legacy label-based expectations kept for reference only:
+- The bulk source-match test should create `data/test_write_source_matches.pdf`
+- The bulk test should fill matched target fields with simple labels such as `BCSurname`, `DOB`, and `confirmEmail`
+-->
 
 ## Roadmap
 
@@ -275,20 +343,20 @@ Make mapping results easy to review before writing the final PDF.
 
 - Users can review and verify mappings before the write step
 
-### M10 - Simple UI (Streamlit) `[NICE]`
+### M10 - Expanded Desktop UI `[NICE]`
 
 **Goal**  
-Provide a lightweight, demo-friendly interface.
+Expand the preview-oriented desktop UI into a more complete operator workflow.
 
 **Deliverables**
 
-- Upload old and new PDFs
-- Preview mappings
-- Download processed output
+- Open source and target PDFs through the UI
+- Preview mappings and written output
+- Expose controlled write actions and status feedback
 
 **Done when**
 
-- A non-technical user can run the migration flow from a simple UI
+- A non-technical user can review and run the migration flow from the desktop UI
 
 ### M11 - XFA or OCR Fallback `[ADVANCED]`
 
@@ -337,7 +405,7 @@ Planned modules for `src/`:
 
 ## Future Work
 
-- Add a Tkinter-based UI for file upload and mapping visualization
+- Expand the Tkinter UI with overlay controls, mapping actions, and write-status feedback
 - Extend support for static PDFs through OCR
 - Improve XFA extraction robustness across vendor-specific templates
 

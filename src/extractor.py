@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import re
 import zlib
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 try:
     from .detector import detect_pdf_type
@@ -17,6 +19,17 @@ _XFA_PACKET_PATTERN = re.compile(rb"\(([^)]+)\)\s+(\d+)\s+(\d+)\s+R")
 _OBJECT_PATTERN_TEMPLATE = rb"(?m)^%d\s+%d\s+obj\b"
 _PDF_OBJECT_PATTERN = re.compile(rb"(?ms)^(\d+)\s+(\d+)\s+obj\b(.*?)endobj")
 _PDF_LITERAL_STRING_PATTERN = re.compile(rb"/([A-Za-z]+)\s*\(((?:\\.|[^\\)])*)\)")
+
+
+@dataclass(frozen=True)
+class WidgetFieldInfo:
+    """Describe one non-empty widget value discovered in a PDF."""
+
+    name: str
+    full_name: str
+    value: str
+    page_number: int
+    rect: tuple[float, float, float, float] | None
 
 
 def _read_pdf_bytes(pdf_path: str | Path) -> bytes:
@@ -82,6 +95,38 @@ def _decode_pdf_literal(raw: bytes) -> str:
     return decoded_bytes.decode("latin1", errors="replace")
 
 
+def _build_field_path(field_object: Any) -> str:
+    """Return the fully-qualified field path by walking /Parent links."""
+    parts: list[str] = []
+    current: Any = field_object
+
+    while current is not None:
+        title = current.get("/T")
+        if title:
+            parts.append(str(title))
+        parent = current.get("/Parent")
+        current = parent.get_object() if parent else None
+
+    return ".".join(reversed(parts))
+
+
+def _normalize_rect(
+    rect: Any,
+) -> tuple[float, float, float, float] | None:
+    """Return a plain rectangle tuple when I can read one from the widget."""
+    if rect is None:
+        return None
+
+    try:
+        values = tuple(float(value) for value in rect)
+    except (TypeError, ValueError):
+        return None
+
+    if len(values) != 4:
+        return None
+    return values
+
+
 def _extract_object_bytes(pdf_bytes: bytes, object_id: int, generation: int) -> bytes:
     """Return the decompressed bytes for a referenced PDF stream object."""
     pattern = re.compile(_OBJECT_PATTERN_TEMPLATE % (object_id, generation))
@@ -131,37 +176,66 @@ def extract_xfa_packets(pdf_path: str | Path) -> dict[str, bytes]:
 
 def extract_widget_fields(pdf_path: str | Path) -> dict[str, str]:
     """Extract widget annotation values stored in PDF object dictionaries."""
-    pdf_bytes = _read_pdf_bytes(pdf_path)
+    records = extract_widget_field_records(pdf_path)
     fields: dict[str, str] = {}
 
-    for _, _, object_body in _PDF_OBJECT_PATTERN.findall(pdf_bytes):
-        if b"/Subtype /Widget" not in object_body or b"/V " not in object_body:
-            continue
-
-        properties = {
-            key.decode("ascii"): _decode_pdf_literal(value)
-            for key, value in _PDF_LITERAL_STRING_PATTERN.findall(object_body)
-            if key in {b"T", b"TU", b"V", b"NM"}
-        }
-
-        value = properties.get("V", "").strip()
-        if not value:
-            continue
-
-        field_name = properties.get("NM") or properties.get("T") or properties.get("TU")
-        if not field_name:
-            continue
-
-        fields[field_name] = value
+    for record in records:
+        fields[record.name] = record.value
 
     return dict(sorted(fields.items()))
 
 
+def extract_widget_field_records(pdf_path: str | Path) -> list[WidgetFieldInfo]:
+    """Extract non-empty widget values with both short and full field names."""
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf_path))
+    if reader.is_encrypted:
+        reader.decrypt("")
+    records: list[WidgetFieldInfo] = []
+
+    for page_number, page in enumerate(reader.pages, start=1):
+        annots = page.get("/Annots")
+        if annots is None:
+            continue
+
+        for annot_ref in annots.get_object():
+            widget = annot_ref.get_object()
+            if widget.get("/Subtype") != "/Widget":
+                continue
+
+            raw_value = widget.get("/V")
+            if raw_value is None:
+                continue
+
+            value = str(raw_value).strip()
+            if not value:
+                continue
+            if value.startswith("/"):
+                continue
+
+            field_name = widget.get("/NM") or widget.get("/T") or widget.get("/TU")
+            if not field_name:
+                continue
+
+            records.append(
+                WidgetFieldInfo(
+                    name=str(field_name),
+                    full_name=_build_field_path(widget) or str(field_name),
+                    value=value,
+                    page_number=page_number,
+                    rect=_normalize_rect(widget.get("/Rect")),
+                )
+            )
+
+    return sorted(records, key=lambda item: (item.page_number, item.full_name))
+
+
 # NOTE:
-# The XFA datasets helpers and extractor are intentionally commented out for now.
+# I intentionally commented out the XFA datasets helpers and extractor for now.
 # During day-two testing on data/source.pdf, I confirmed that the personal
-# values I needed were not stored in the XFA datasets packet. The useful
-# filled values were instead found in widget annotation /V entries.
+# values I needed were not stored in the XFA datasets packet. I found the
+# useful filled values in widget annotation /V entries instead.
 #
 # def _strip_namespace(tag: str) -> str:
 #     """Return the local name for an XML tag."""
