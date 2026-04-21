@@ -173,16 +173,21 @@ python main.py data/source.pdf data/target.pdf --test-write-source-matches
 
 ## Tkinter Preview MVP
 
-The project now includes a simple split-pane Tkinter preview UI for desktop use.
+The project now includes a desktop Tkinter preview UI for reviewing source values, toggling selections directly on the PDF, and generating an output preview.
 
 What it does:
 
 - shows the source PDF on the left and the generated output PDF on the right
+- keeps a shared page list in the center so both previews move together
 - renders PDF pages to images with `PyMuPDF`
 - shows only relevant pages:
   - source pages that contain extracted user-filled values
   - output pages that contain written destination fields
 - lists field details for the currently selected page under each preview
+- lets the user double-click source highlights to include or exclude a field from the current output selection
+- keeps deselected source fields visible as lighter dashed outlines so they can be re-selected
+- updates the output preview live as the current selection changes
+- uses an explicit `Generate Output` step to save the current selection to disk
 
 Run it with:
 
@@ -194,8 +199,9 @@ Current default behavior:
 
 - starts with `data/source.pdf` and `data/target.pdf`
 - writes the preview output to `data/test_write.pdf`
-- loads relevant source pages `2` and `8`
-- loads relevant output pages `2` and `8`
+- shows relevant shared pages such as `2` and `8` in the center column
+- initializes the preview with all safe `ready` items selected
+- places the main `Generate Output` action under the shared page list
 
 <!--
 Legacy label-based expectations kept for reference only:
