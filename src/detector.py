@@ -21,6 +21,8 @@ def detect_pdf_type(pdf_path: str | Path) -> str:
     path = Path(pdf_path)
     raw_bytes = _read_pdf_bytes(path)
 
+    # PDFs advertise their form technology in object dictionaries. A simple byte
+    # scan is enough here because we only need a quick high-level classification.
     if b"/XFA" in raw_bytes:
         return "xfa"
     if b"/AcroForm" in raw_bytes or b"/Fields" in raw_bytes:
@@ -51,6 +53,8 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
 
+    # Default to the sample pair used by the rest of the project so learners can
+    # run this script without memorizing test file paths.
     pdf_paths = args.pdf_paths or ["data/source.pdf", "data/target.pdf"]
 
     for pdf_path in pdf_paths:

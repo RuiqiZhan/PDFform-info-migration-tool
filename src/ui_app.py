@@ -86,6 +86,8 @@ class PdfPreviewPane(ttk.Frame):
         self.current_page_number: int | None = None
         self._rendered_highlights: list[tuple[int, int, int, int, str | None]] = []
 
+        # Give the preview area all remaining vertical space so rendered pages
+        # stay readable while the detail text remains anchored below.
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
         self.rowconfigure(2, weight=1)
@@ -148,6 +150,8 @@ class PdfPreviewPane(ttk.Frame):
             return
 
         self.current_page_number = page_number
+        # PyMuPDF uses zero-based page indexes, while the rest of the app shows
+        # human-friendly one-based page numbers.
         document = fitz.open(self.pdf_path)
         try:
             page = document.load_page(page_number - 1)
@@ -180,6 +184,8 @@ class PdfPreviewPane(ttk.Frame):
         self._rendered_highlights = []
         for highlight in self.page_highlights.get(page_number, []):
             x0, y0, x1, y1 = highlight.rect
+            # PDF rectangles use a bottom-left origin. Tkinter canvas coordinates
+            # use a top-left origin, so y values must be flipped before drawing.
             top = (page_height - y1) * scale_y
             bottom = (page_height - y0) * scale_y
             fill = self.highlight_fill if highlight.selected else ""
@@ -243,6 +249,8 @@ class PdfPreviewPane(ttk.Frame):
         for x0, y0, x1, y1, candidate_id in reversed(self._rendered_highlights):
             if candidate_id is None:
                 continue
+            # Later rectangles are checked first so the visible topmost highlight
+            # wins when boxes overlap.
             if x0 <= event.x <= x1 and y0 <= event.y <= y1:
                 self.on_highlight_double_click(candidate_id)
                 return
@@ -268,6 +276,9 @@ class PdfPreviewApp(tk.Tk):
         self.shared_pages: list[int] = []
         self.output_preview_dirty = False
 
+        # These state containers are refreshed after analysis and after each
+        # selection change. They keep the UI, preview highlights, and writer input
+        # pointing at the same candidate objects.
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
@@ -408,6 +419,8 @@ class PdfPreviewApp(tk.Tk):
             if not source_pdf or not target_pdf or not output_pdf:
                 raise ValueError("I need the source PDF, target PDF, and output PDF paths.")
 
+            # Analysis builds reviewable candidates only; it does not write an
+            # output file until the learner clicks Generate Output.
             self.plan = build_section_aware_write_plan(source_pdf, target_pdf)
             self._load_candidate_tree(self.plan.candidate_items)
             self.output_preview_dirty = True
@@ -433,6 +446,8 @@ class PdfPreviewApp(tk.Tk):
                 self.plan = build_section_aware_write_plan(source_pdf, target_pdf)
                 self._load_candidate_tree(self.plan.candidate_items)
 
+            # Convert the currently selected candidate IDs into the dictionary
+            # format expected by the PDF writer.
             write_values, written_items = build_write_values_from_candidates(
                 self.plan.candidate_items,
                 self.selected_candidate_ids,
@@ -458,6 +473,8 @@ class PdfPreviewApp(tk.Tk):
     ) -> None:
         source_details: dict[int, list[str]] = {}
         source_records_by_page: dict[int, list[object]] = {}
+        # Group records by page so the text panel beside each preview mirrors the
+        # rendered page currently on screen.
         for record in plan.source_records:
             source_records_by_page.setdefault(record.page_number, []).append(record)
         for page_number, records in source_records_by_page.items():
@@ -594,6 +611,8 @@ class PdfPreviewApp(tk.Tk):
         written_target_pages = sorted({item.target_page_number for item in written_items})
         target_records_by_page: dict[int, list[tuple[str, str]]] = {}
 
+        # Walk target fields, not written items, so preview rectangles come from
+        # the actual target PDF geometry.
         for field in plan.target_fields:
             if (
                 field.full_name not in written_target_names
@@ -634,6 +653,8 @@ class PdfPreviewApp(tk.Tk):
                 continue
             if candidate.item_id not in ready_candidate_lookup:
                 continue
+            # The selected flag controls whether a source highlight is solid
+            # green or dashed gray after the learner toggles it.
             source_highlights.setdefault(record.page_number, []).append(
                 HighlightItem(
                     record.rect,
@@ -685,6 +706,8 @@ class PdfPreviewApp(tk.Tk):
         for page in pages:
             self.shared_page_list.insert(tk.END, f"Page {page}")
 
+        # Keep the user's current page when possible; otherwise fall back to the
+        # first relevant page so both panes always show a meaningful preview.
         chosen_page = preferred_page if preferred_page in pages else self.current_source_page
         if chosen_page not in pages:
             chosen_page = pages[0] if pages else None

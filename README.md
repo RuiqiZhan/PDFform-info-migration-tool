@@ -98,6 +98,7 @@ The initial release is considered complete when milestones `M1` through `M7` are
 ## Limitations
 
 - XFA support depends on accessible embedded XML
+- Some checkbox/radio-button values use button state metadata that is not currently auto-filled
 - Static PDFs are not supported
 - The current Tkinter UI is a preview-oriented desktop MVP rather than a full production workflow
 
@@ -135,6 +136,18 @@ Confirm where the useful filled values are actually stored inside `data/source.p
 - `extract_xfa_packets(...)` is still kept for packet inspection such as `--show-packets`
 - The active CLI extraction path currently relies on widget-value extraction
 - The active write path now supports section-aware matching and safe output generation
+
+### Checkbox and Radio Button State
+
+Additional testing found that some checkbox or radio-button selections are not exposed as the same kind of plain text widget `/V` values used by the active extraction path.
+
+One example is the language service preference, where the user can select English or French. In `data/source.pdf`, the XFA `template` packet defines the English/French labels, while the selected state appears in the PDF widget hierarchy as button state metadata. The XFA `datasets` packet contains a `serviceLanguage` node, but it is empty in the tested file.
+
+**Current support status**
+
+- Text-style user values that are exposed through widget `/V` entries can be extracted and written by the current workflow
+- Checkbox/radio-button values that require interpreting button appearance state, parent field values, or XFA template options are not currently supported for automatic extraction or auto-fill
+- Button-state support should be treated as future work unless the value is also exposed through a standard text-like widget value
 
 ## Day 3 - Target Write Position Test
 

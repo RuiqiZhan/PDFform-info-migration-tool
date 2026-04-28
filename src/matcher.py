@@ -92,6 +92,8 @@ def build_section_aware_write_plan(
     target_pdf: str,
 ) -> SectionAwareWritePlan:
     """Build the shared section-aware write plan."""
+    # Extract the source values and target widgets first; every later step is
+    # just classifying which source values can safely be written into which target.
     source_fields = extract_fields(source_pdf, source="widgets")
     source_records = extract_widget_field_records(source_pdf)
     target_fields = list_target_fields(target_pdf)
@@ -114,6 +116,8 @@ def build_section_aware_write_plan(
     for index, record in enumerate(source_records, start=1):
         item_id = f"candidate-{index}"
         group_label = f"Source page {record.page_number}"
+        # Prefer exact full-name matches because they preserve the PDF section
+        # path and avoid mixing up repeated short names on different pages.
         if record.full_name in target_full_names:
             target_field = target_fields_by_full_name[record.full_name]
             candidate_items.append(
@@ -132,6 +136,7 @@ def build_section_aware_write_plan(
                     selected_by_default=True,
                 )
             )
+        # If only one target field has this short name, the match is still safe.
         elif record.name in unique_matched:
             target_field = unique_target_by_name[record.name]
             candidate_items.append(
@@ -150,6 +155,8 @@ def build_section_aware_write_plan(
                     selected_by_default=True,
                 )
             )
+        # No match means the value can be shown to the learner, but it should not
+        # be written because there is no destination field.
         elif record.name not in matched:
             candidate_items.append(
                 WriteCandidateItem(
@@ -168,6 +175,8 @@ def build_section_aware_write_plan(
                 )
             )
         else:
+            # Duplicate target names are intentionally left for review. Writing
+            # one value into multiple ambiguous widgets would be risky.
             duplicate_widgets = duplicated_matched.get(record.name, [])
             skipped_source_records.append((record.name, record.full_name))
             note = f"{len(duplicate_widgets)} target widgets share this short name"
@@ -214,6 +223,8 @@ def build_write_values_from_candidates(
     written_items: list[SectionAwareWriteItem] = []
 
     for item in candidate_items:
+        # Only ready candidates with complete target metadata can become write
+        # actions. The UI may pass selected_item_ids to narrow this further.
         if item.status != "ready":
             continue
         if selected_item_ids is not None and item.item_id not in selected_item_ids:
@@ -228,6 +239,8 @@ def build_write_values_from_candidates(
             if item.source_full_name == item.target_full_name
             else item.target_name
         )
+        # Full names are safest when the source and target paths match exactly;
+        # otherwise the writer uses the unique short target name.
         write_values[target_key] = item.value
         written_items.append(
             SectionAwareWriteItem(

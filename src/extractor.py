@@ -47,6 +47,8 @@ def _decode_pdf_literal(raw: bytes) -> str:
     decoded = bytearray()
     index = 0
 
+    # PDF literal strings use backslash escapes. This loop walks the bytes by
+    # hand so octal escapes like \040 can be converted into their real character.
     while index < len(raw):
         byte = raw[index]
         if byte != 0x5C:
@@ -100,6 +102,8 @@ def _build_field_path(field_object: Any) -> str:
     parts: list[str] = []
     current: Any = field_object
 
+    # A widget may only store its local name. Parent fields provide the rest of
+    # the dotted path, so we walk upward and then reverse the collected names.
     while current is not None:
         title = current.get("/T")
         if title:
@@ -134,6 +138,8 @@ def _extract_object_bytes(pdf_bytes: bytes, object_id: int, generation: int) -> 
     if not match:
         raise ValueError(f"PDF object {object_id} {generation} not found.")
 
+    # XFA packets are stored inside PDF stream objects. The stream body usually
+    # starts after a line break and ends right before the endstream marker.
     stream_marker = pdf_bytes.find(b"stream", match.end())
     if stream_marker == -1:
         raise ValueError(f"PDF object {object_id} {generation} has no stream.")
@@ -160,6 +166,8 @@ def extract_xfa_packets(pdf_path: str | Path) -> dict[str, bytes]:
         raise ValueError(f"No XFA packet array found in PDF: {pdf_path}")
 
     packets: dict[str, bytes] = {}
+    # The XFA array alternates packet names with object references. Each
+    # reference points to compressed XML bytes elsewhere in the PDF.
     for name_bytes, object_id_bytes, generation_bytes in _XFA_PACKET_PATTERN.findall(
         xfa_match.group(1)
     ):
@@ -179,6 +187,8 @@ def extract_widget_fields(pdf_path: str | Path) -> dict[str, str]:
     records = extract_widget_field_records(pdf_path)
     fields: dict[str, str] = {}
 
+    # The writer expects a simple mapping from short field name to value, while
+    # the richer record objects are still available for page previews and matching.
     for record in records:
         fields[record.name] = record.value
 
@@ -194,6 +204,8 @@ def extract_widget_field_records(pdf_path: str | Path) -> list[WidgetFieldInfo]:
         reader.decrypt("")
     records: list[WidgetFieldInfo] = []
 
+    # Widget annotations are attached to individual pages. Walking by page lets
+    # the UI later show exactly where each filled value came from.
     for page_number, page in enumerate(reader.pages, start=1):
         annots = page.get("/Annots")
         if annots is None:
@@ -204,6 +216,8 @@ def extract_widget_field_records(pdf_path: str | Path) -> list[WidgetFieldInfo]:
             if widget.get("/Subtype") != "/Widget":
                 continue
 
+            # Keep only user-entered values. Empty widgets and button export
+            # names such as /Yes do not help us migrate text into the target PDF.
             raw_value = widget.get("/V")
             if raw_value is None:
                 continue
@@ -326,6 +340,8 @@ def extract_fields(
     if source == "widgets":
         return extract_widget_fields(pdf_path)
 
+    # The current sample is an XFA PDF, but its useful filled values are exposed
+    # through widget annotations. Auto mode therefore routes XFA files there.
     if pdf_type == "xfa":
         return extract_widget_fields(pdf_path)
     if pdf_type == "acroform":
